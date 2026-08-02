@@ -1,13 +1,13 @@
-import requests
+
 import asyncio
 from httpx import AsyncClient
 import time
 import statistics
+import os
 
-from collections import Counter
 
 prompt = "What is the largest ocean?"
-num_requests = 50
+num_requests = 400
 request_times = []
 
 failed_count = 0
@@ -17,7 +17,7 @@ mean_latencies = []
 median_latencies = []
 throughputs = []
 
-client = AsyncClient(timeout=800)
+client = AsyncClient(timeout=8000)
 
 async def fire_single(p):
     try:
@@ -47,12 +47,13 @@ async def test_concurrency():
     start = time.perf_counter()
     results = await asyncio.gather(*tasks)
     total_elapsed = time.perf_counter() - start
+    '''
     for reply in results:
         print(f"Prompt: {prompt}. Reply: {reply}")
-
+    '''
     request_times.sort()
     
-    latency_mean = sum(request_times) / num_requests
+    latency_mean = sum(request_times) / len(request_times)
     latency_median = statistics.median(request_times)
 
     mean_latencies.append(latency_mean)
@@ -61,7 +62,7 @@ async def test_concurrency():
     throughput = len(request_times) /total_elapsed
     throughputs.append(throughput)
 
-    print("Batch size is 64.")
+    print(f"Batch size is {int(os.environ.get('MAX_BATCH_SIZE', 8))}.")
 
     print(f"Succesful:Rejected is {len(request_times)}:{rejected_count}")
     print(f"{failed_count} requests failed completely.")

@@ -6,13 +6,19 @@ from transformers import AutoModelForCausalLM, AutoTokenizer, TextIteratorStream
 from threading import Thread
 import torch
 import asyncio
+import os
 
 MAX_BATCH_WAIT = 0.05 # seconds
-MAX_BATCH_SIZE = 64
+MAX_BATCH_SIZE = int(os.environ.get('MAX_BATCH_SIZE', 8))
 
 model_name = "Qwen/Qwen2.5-1.5B-Instruct" # look at quantized version with vlmm OR gguf file
 
-device = "mps" if torch.backends.mps.is_available() else "cpu"
+if torch.cuda.is_available():
+    device = "cuda"
+elif torch.backends.mps.is_available():
+    device = "mps"
+else:
+    device = "cpu"
 
 tokenizer = AutoTokenizer.from_pretrained(model_name)
 tokenizer.padding_side = "left"
@@ -24,7 +30,7 @@ model = AutoModelForCausalLM.from_pretrained(
     dtype=torch.float16,
 ).to(device)
 
-request_queue = asyncio.Queue(maxsize=70)
+request_queue = asyncio.Queue(maxsize=500)
 
 async def worker():
     while True:
@@ -45,8 +51,11 @@ async def worker():
             inputs = tokenizer(texts, return_tensors="pt", padding=True).to(device)
 
             input_length = inputs["input_ids"].shape[1] # gives us input length
+
+            torch.cuda.reset_peak_memory_stats() # Remove on MPS
             outputs = await asyncio.to_thread(model.generate, **inputs, min_new_tokens=200, max_new_tokens=200)
-            print(f"batch size is {len(batch)}: {torch.mps.driver_allocated_memory() / 1e9:.2f} GB")
+            peak = torch.cuda.max_memory_allocated / 1e9 # Remove on MPS
+            print(f"Batch size {MAX_BATCH_SIZE} peak memory: {peak}GB")
 
             for i, (prompt, future) in enumerate(batch):
                 new_tokens = outputs[i][input_length:]
