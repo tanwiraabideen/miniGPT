@@ -7,42 +7,64 @@ from threading import Thread
 import torch
 import asyncio
 
+MAX_BATCH_WAIT = 0.05 # seconds
+MAX_BATCH_SIZE = 64
+
 model_name = "Qwen/Qwen2.5-1.5B-Instruct" # look at quantized version with vlmm OR gguf file
 
 device = "mps" if torch.backends.mps.is_available() else "cpu"
 
 tokenizer = AutoTokenizer.from_pretrained(model_name)
+tokenizer.padding_side = "left"
+if tokenizer.pad_token is None:
+    tokenizer.pad_token = tokenizer.eos_token
+
 model = AutoModelForCausalLM.from_pretrained(
     model_name,
     dtype=torch.float16,
 ).to(device)
 
-@asynccontextmanager
-async def lifespan(app: FastAPI):
-    workers = [asyncio.create_task(worker()) for i in range(3)]
-    yield # Just seperates startup and ending tasks
-    for w in workers:
-        w.cancel()
-    await asyncio.gather(*workers, return_exceptions=True)
-
-app = FastAPI(lifespan=lifespan)
-
 request_queue = asyncio.Queue(maxsize=70)
 
 async def worker():
     while True:
-        (prompt, future) = await request_queue.get()
-        messages = [{"role": "user", "content": prompt}]
-        inputs = tokenizer.apply_chat_template(
-            messages, add_generation_prompt=True, return_tensors="pt", return_dict=True
-        ).to(device)
+        first = await request_queue.get() #Stores (prompt, future)
+        batch = [first]
+        while len(batch) < MAX_BATCH_SIZE:
+            try:
+                item = await asyncio.wait_for(request_queue.get(), timeout=MAX_BATCH_WAIT)
+                batch.append(item)
+            except asyncio.TimeoutError:
+                break
+        print(f"Length of batch: {len(batch)}")
+        try:
+            texts = [tokenizer.apply_chat_template(
+                [{"role": "user", "content": prompt}], add_generation_prompt=True, tokenize=False
+            ) for (prompt, future) in batch]
 
-        outputs = await asyncio.to_thread(model.generate, **inputs, min_new_tokens=200, max_new_tokens=200)
-        reply = tokenizer.decode(
-            outputs[0][inputs["input_ids"].shape[-1]:], skip_special_tokens=True
-        )
-        future.set_result(reply)
+            inputs = tokenizer(texts, return_tensors="pt", padding=True).to(device)
 
+            input_length = inputs["input_ids"].shape[1] # gives us input length
+            outputs = await asyncio.to_thread(model.generate, **inputs, min_new_tokens=200, max_new_tokens=200)
+            print(f"batch size is {len(batch)}: {torch.mps.driver_allocated_memory() / 1e9:.2f} GB")
+
+            for i, (prompt, future) in enumerate(batch):
+                new_tokens = outputs[i][input_length:]
+                reply = tokenizer.decode(new_tokens, skip_special_tokens=True)
+                future.set_result(reply)
+        except Exception as e:
+            print(f"batch size is {len(batch)} FAILED: {type(e).__name__}: {e}")
+            for (prompt, future) in batch:
+                future.set_exception(e)
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    worker_task = asyncio.create_task(worker())
+    yield # Just seperates startup and ending tasks
+    worker_task.cancel()
+    await asyncio.gather(worker_task, return_exceptions=True)
+
+app = FastAPI(lifespan=lifespan)
 
 class GenerateRequest(BaseModel):
     prompt: str

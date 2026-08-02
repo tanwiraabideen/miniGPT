@@ -61,6 +61,8 @@ async def test_concurrency():
     throughput = len(request_times) /total_elapsed
     throughputs.append(throughput)
 
+    print("Batch size is 64.")
+
     print(f"Succesful:Rejected is {len(request_times)}:{rejected_count}")
     print(f"{failed_count} requests failed completely.")
 
