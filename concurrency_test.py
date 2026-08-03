@@ -38,10 +38,8 @@ async def fire_single(p):
 
 async def test_concurrency():
     #Warm up requests
-    for x in range(3):
-        res = await client.post("http://127.0.0.1:8000/generate", json={"prompt": prompt})
-        if res.status_code == 200:
-            print("warmup request successful")
+    res = await asyncio.gather(*[client.post("http://127.0.0.1:8000/generate", json={"prompt": prompt}) for _ in range(10)])
+    print("warmup request successful")
 
     tasks = [fire_single(prompt) for i in range(num_requests)]
     start = time.perf_counter()
@@ -66,6 +64,9 @@ async def test_concurrency():
 
     print(f"Succesful:Rejected is {len(request_times)}:{rejected_count}")
     print(f"{failed_count} requests failed completely.")
+
+    tokens_per_sec = len(request_times) * 200 / total_elapsed
+    print(f"TOKENS/SEC: {tokens_per_sec}")
 
     print("LATENCY: ")
     print(f"Mean: {latency_mean}          Median: {latency_median}")

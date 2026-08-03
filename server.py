@@ -8,7 +8,7 @@ import torch
 import asyncio
 import os
 
-MAX_BATCH_WAIT = 0.05 # seconds
+MAX_BATCH_WAIT = 1 # seconds
 MAX_BATCH_SIZE = int(os.environ.get('MAX_BATCH_SIZE', 8))
 
 model_name = "Qwen/Qwen2.5-1.5B-Instruct" # look at quantized version with vlmm OR gguf file
