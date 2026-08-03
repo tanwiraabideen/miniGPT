@@ -1,0 +1,37 @@
+import matplotlib.pyplot as plt
+
+# ---- your data (medians of 3 runs per batch size) ----
+# NOTE: batch 4 uses the consistent ~156 cluster, not the outlier 191 run.
+batch_sizes = [1, 2, 4, 8, 16, 32, 64]
+throughput  = [42.36, 85.35, 156.06, 337.28, 586.66, 1167.38, 2040.18]  # tokens/sec
+latency     = [973.5, 488.08, 261.36, 111.37, 70.97, 38.47, 22.99]      # seconds
+memory      = [3.12, 3.13, 3.16, 3.23, 3.36, 3.36, 3.36]                # GB
+
+# ---- figure: three stacked panels sharing one log2 x-axis ----
+fig, (ax1, ax2, ax3) = plt.subplots(3, 1, sharex=True, figsize=(8, 10))
+
+# throughput (headline)
+ax1.plot(batch_sizes, throughput, marker='o', color='tab:blue')
+ax1.axhline(throughput[0], linestyle='--', alpha=0.4, color='gray')  # batch-1 = no-batching baseline
+ax1.set_ylabel("Throughput (tokens/sec)")
+ax1.set_title("Throughput vs batch size")
+
+# latency (the cost)
+ax2.plot(batch_sizes, latency, marker='o', color='tab:orange')
+ax2.set_ylabel("Median latency (s)")
+ax2.set_title("Latency vs batch size")
+
+# memory (supporting; grew linearly, looks steep on log axis)
+ax3.plot(batch_sizes, memory, marker='o', color='tab:green')
+ax3.set_ylabel("Peak memory (GB)")
+ax3.set_title("Peak memory vs batch size")
+
+# shared log2 x-axis, ticks at the actual sampled points
+ax3.set_xscale('log', base=2)
+ax3.set_xticks(batch_sizes)
+ax3.set_xticklabels(batch_sizes)
+ax3.set_xlabel("Batch size (log2 scale)")
+
+plt.tight_layout()
+plt.savefig("batching_sweep.png", dpi=150, bbox_inches='tight')
+print("saved batching_sweep.png")
