@@ -54,7 +54,7 @@ async def worker():
 
             torch.cuda.reset_peak_memory_stats() # Remove on MPS
             outputs = await asyncio.to_thread(model.generate, **inputs, min_new_tokens=200, max_new_tokens=200)
-            peak = torch.cuda.max_memory_allocated / 1e9 # Remove on MPS
+            peak = torch.cuda.max_memory_allocated() / 1e9 # Remove on MPS
             print(f"Batch size {MAX_BATCH_SIZE} peak memory: {peak}GB")
 
             for i, (prompt, future) in enumerate(batch):
